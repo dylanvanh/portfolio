@@ -31,12 +31,17 @@ const cities = [...cityMap.entries()].map(([name, list]) => ({
 // Personal bests: run distances come from Strava best efforts, triathlon
 // bests are the fastest finish at each distance.
 // Swim and bike bests are the fastest triathlon legs, plus the Cycle Tour.
+// Each best links to its Strava activity; multisport finishes link to the
+// race page, which lists every leg's activity.
 interface Best {
   label: string;
   time: number;
   date: Date;
+  href?: string;
 }
-const quickest = (label: string, entries: { time: number; date: Date }[]) =>
+const stravaUrl = (id?: string) =>
+  id && `https://www.strava.com/activities/${id}`;
+const quickest = (label: string, entries: Omit<Best, "label">[]) =>
   entries
     .sort((a, b) => a.time - b.time)
     .slice(0, 1)
@@ -49,7 +54,14 @@ const triathlons = (distanceLabel: string) =>
 const finishBest = (label: string, list: Race[]) =>
   quickest(
     label,
-    list.map((r) => ({ time: r.data.time, date: r.data.date })),
+    list.map((r) => ({
+      time: r.data.time,
+      date: r.data.date,
+      href:
+        r.data.legs.length === 1
+          ? stravaUrl(r.data.legs[0].strava)
+          : `/races/${r.id}`,
+    })),
   );
 const legBest = (label: string, list: Race[], sport: "swim" | "bike") =>
   quickest(
@@ -57,7 +69,11 @@ const legBest = (label: string, list: Race[], sport: "swim" | "bike") =>
     list.flatMap((r) =>
       r.data.legs
         .filter((leg) => leg.sport === sport)
-        .map((leg) => ({ time: leg.time, date: r.data.date })),
+        .map((leg) => ({
+          time: leg.time,
+          date: r.data.date,
+          href: stravaUrl(leg.strava),
+        })),
     ),
   );
 const half = triathlons("70.3");
@@ -69,6 +85,7 @@ const bestGroups: { sport: string; bests: Best[] }[] = [
       label: b.label,
       time: b.time,
       date: new Date(b.date),
+      href: stravaUrl(b.strava),
     })),
   },
   {
@@ -210,14 +227,40 @@ const years = [...new Set(races.map((r) => r.data.date.getUTCFullYear()))];
                   <h3 class="text-accent text-xs">{group.sport}</h3>
                   <dl class="mt-2.5 space-y-2.5 text-sm">
                     {group.bests.map((best) => (
-                      <div class="flex items-baseline justify-between gap-4">
-                        <dt class="text-secondary">{best.label}</dt>
+                      <div class="group relative flex items-baseline justify-between gap-4">
+                        <dt class="text-secondary group-has-[a:hover]:text-accent transition-colors duration-150">
+                          {best.href ? (
+                            <a
+                              href={best.href}
+                              {...(best.href.startsWith("/")
+                                ? { "data-astro-prefetch": true }
+                                : {
+                                    target: "_blank",
+                                    rel: "noopener noreferrer",
+                                  })}
+                              class="after:absolute after:inset-0"
+                            >
+                              {best.label}
+                            </a>
+                          ) : (
+                            best.label
+                          )}
+                        </dt>
                         <dd class="flex items-baseline gap-3">
                           <span class="text-secondary/60 text-xs">
                             {best.date.getUTCFullYear()}
                           </span>
                           <span class="text-primary font-medium tabular-nums">
                             {formatTime(best.time)}
+                            {best.href && (
+                              <span
+                                class="text-secondary group-has-[a:hover]:text-primary transition-colors duration-150"
+                                aria-hidden="true"
+                              >
+                                {" "}
+                                ↗
+                              </span>
+                            )}
                           </span>
                         </dd>
                       </div>
